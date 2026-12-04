@@ -1,0 +1,54 @@
+name: Water Watcher
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Test notification bhejo? (true ya false)"
+        default: "true"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: water-watcher
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Browser install
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Number check
+        env:
+          TARGET_URL: "https://orangecitywater.com/Ui?page=b3V0bGV0X2Zsb3cuc3Zn"
+          WATCH_LABEL: ${{ vars.WATCH_LABEL || 'Reshimbagh Outlet Flow' }}
+          LIMIT: ${{ vars.LIMIT || '1000' }}
+          DIRECTION: ${{ vars.DIRECTION || 'up' }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          MODE: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.test == 'true') && 'test' || 'run' }}
+        run: python watcher.py
+
+      - name: State save
+        run: |
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "water-watcher"
+            git config user.email "bot@users.noreply.github.com"
+            git add state.json
+            git commit -m "state update"
+            git push
+    
+          fi
